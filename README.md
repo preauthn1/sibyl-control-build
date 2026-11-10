@@ -1,123 +1,82 @@
-# Sibyl Control 0.1 — Flutter Android / Windows / Linux
+# Sibyl Control
+基于 Flutter 的非官方耳机控制器：共享 Android、Windows、Linux 界面，通过普通 BLE、QCC BLE 和 RTK RFCOMM 协议路径连接设备，并按产品配置开放控制能力。
 
-![Sibyl Control](assets/branding/banner-wordmark.png)
+![Sibyl Control：以 BLE / RFCOMM 连接耳机，围绕识别、配置和状态回报工作](readme/assets/hero.svg)
 
-Unofficial earbud controller based on static analysis of the user-provided SIBYL MUSIC 1.26 APK. One Flutter UI and controller are shared across all three targets; desktop gets a navigation rail, phones get a bottom bar, and both show the same four screens.
+**先看边界：**当前版本为 `0.1.0+1`，属于初期实现，不是通用耳机兼容方案。本次只核对文档、源码和图示，未执行干净安装、应用构建或硬件互操作验证。仓库未提供根目录许可证文件；不要把公开源码视为已获再分发或商业使用许可，采用前请向权利人确认。
 
-## UI
+## 适合什么场景
 
-The interface is one system, not a page of stacked cards:
+适合希望研究耳机协议、查看原生 Flutter 控制界面，或为自己的**已确认型号**调试配置的个人开发者。它不是官方 SIBYL MUSIC 客户端的完整替代，也不适合期望“任意耳机连接即用”的用户。
 
-- **Four screens** — 设备 (connect, battery, product configuration), 声音 (ANC, low-latency, equaliser), 设置 (switches, name, prompt volume, auto power-off, buttons), 日志 (log and the honesty statement). Rail at ≥900 px, bottom bar below it.
-- **One design system** in `lib/ui/theme.dart`: one palette (no violet), one 4/8/12/16/24/32/48 spacing scale, one sharp radius family (8/6/4), one type scale, one button pair (filled = the single main action of a view, outlined = every secondary), one chip, one card, one switch row.
-- **One blocking sentence per screen.** When a control cannot be used, the screen says why once at the top and offers the action that fixes it, instead of repeating a different apology under every control.
-- **No typing where a list exists.** ANC strength is chosen from the configured levels; the old free-text `level` field is gone. The equaliser is ten vertical faders in one strip, horizontally scrollable on a phone.
-- **Unknown stays unknown.** An unreported battery shows "—" over a dashed track, never a 0 % bar; drafts are badged and never presented as device state.
-- `tool/ui_preview.dart` renders the UI against a stub model (`preview: true` on every snapshot) for layout review without hardware: `flutter run -t tool/ui_preview.dart -d linux`.
+- **界面共享，传输分开。**设备、声音、设置、日志四页复用一套 UI 和控制器；窄屏用底栏，宽度达到 900 时切换导航栏。
+- **配置决定能力。**普通 BLE / QCC 路径包含电量、降噪（ANC）、游戏模式、均衡器（EQ）等操作；开关、按键映射、重命名等还受配置和协议限制，不会因连上蓝牙就全部开放。
+- **未知不伪装成已知。**未上报的状态保持未知；编辑值是草稿，应用层确认（ACK）不等于设备最终状态。超时不会自动重试切换操作。
+- **RTK 仍有缺口。**具备经典蓝牙 RFCOMM 传输和部分状态处理；完整能力协商、自定义 EQ 等未完成，不能据编码函数推断硬件已支持。
 
-## Branding assets
+## 先做离线检查
 
-`assets/branding/` holds the product mark. The concept was drafted with an
-image model and then **redrawn as SVG** (`icon.svg`, `mark.svg`,
-`mark-bold.svg`) so every exported size is crisp and uses only the app's three
-colours — a geometric S built from two 270° arcs, light cornflower `#5AB9FC`
-on `#0A0D14`.
+在仓库根目录、已安装兼容 Flutter/Dart SDK 的环境下：
 
-- `assets/mark.png` — the transparent mark the header renders at 26 px (heavier
-  stroke master, so it does not read as a section sign beside the wordmark).
-- `assets/branding/icon-256.png` — shipped as a Flutter asset and loaded by the
-  Linux runner as the GTK window icon (`_NET_WM_ICON`); the window title is
-  "Sibyl Control", not the project name.
-- `linux/packaging/` — a `.desktop` entry plus `install-desktop-entry.sh`,
-  which points `Exec=` at a built bundle and installs hicolor icons from
-  16 to 512 px under `~/.local` (or a prefix you pass).
-- `assets/branding/app_icon.ico` — Windows multi-resolution icon (16→256; 16 and
-  24 come from a thicker master because a naive downscale washes the stroke
-  out). The Windows workflow re-copies it after `flutter create`, and patches
-  the window title and the `FileDescription`/`ProductName` version strings,
-  because `flutter create` restores the stock icon and the project name.
-- `android/app/src/main/res/` — launcher icons 48→192 px, round icons,
-  an adaptive icon (`mipmap-anydpi-v26`, foreground inside the 66 dp safe zone,
-  `#0A0D14` background, monochrome variant for themed icons), a dark splash
-  (`launch_background` on the app's own ground, so launching no longer flashes
-  white) and `android:label="Sibyl Control"`.
-- `assets/branding/banner-wordmark.png` — repository header.
-- Rebuild everything with `rsvg-convert` from the SVGs; no raster master is
-  edited by hand.
-
-## Implemented
-- BLE discovery using manufacturer0xC912 / FE service, vendor/model decoding (ordinary/QCC/RTK), manual address entry, connection lifecycle and notifications.
-- Ordinary BLE and QCC: reported battery, configured ANC modes/levels, gaming, ten-band custom EQ. Writes remain disabled without explicit product configuration.
-- BLE transport validates FE/F1 and notify characteristics, negotiates MTU, rejects oversized unfragmentable writes instead of inventing a fragmentation protocol.
-- RTK: real RFCOMM transports for Android, Windows Winsock and Linux BlueZ sockets; basic ACK/status handling and gaming query-before-toggle. ANC/EQ writes remain locked because capability/group negotiation is not yet fully ported.
-- No automatic connection/scan on launch. No OTA, factory reset or clear-pairing controls.
-- No fabricated device data. Unknown battery/state displays unknown; sliders edit drafts, not reported state. Only explicit clicks send control packets.
-- Bounded logs remain in memory; product configuration is stored locally with shared_preferences, no cloud sync.
-
-## Configuration
-Use “导入 JSON” on the 设备 screen while disconnected, or “读取产品配置” once connected. The following is a SCHEMA EXAMPLE ONLY, NOT A VERIFIED PRODUCT PRESET:
-
-```json
-{
-  "modelId": 123,
-  "ancModes": [
-    {"id": 1, "label": "降噪", "defaultLevel": 0, "levels": [0]},
-    {"id": 2, "label": "关闭", "defaultLevel": 0, "levels": [0]},
-    {"id": 3, "label": "通透", "defaultLevel": 0, "levels": [0]}
-  ],
-  "game": true,
-  "eq": {"labels": ["Band1", "Band2", "Band3", "Band4", "Band5", "Band6", "Band7", "Band8", "Band9", "Band10"], "min": -12, "max": 12}
-}
-```
-
-Replace EVERY capability, mode, level, frequency label and gain range with values confirmed for your product; do not import this example unchanged. Manufacturer model ID mismatch blocks a scanned device. Manual connection cannot independently verify a model: the user must select the correct protocol/configuration. QCC's ANC UI path in the original APK uses the ordinary frame; hardware support is unverified.
-
-The repository now carries the `android/` and `linux/` runners as well, so a
-clone builds all three targets; only `windows/` is regenerated by CI.
-
-## Windows installer
-
-`packaging/windows/installer.iss` builds a standard Inno Setup installer. It
-lives outside `windows/` on purpose: CI deletes and regenerates that whole
-directory with `flutter create`.
-
-- Per-user by default (`PrivilegesRequired=lowest`, so no UAC prompt), with
-  the usual "install for all users" choice in the dialog; x64, Windows 10+.
-- Installs the whole release bundle — exe, `flutter_windows.dll`, the plugin
-  DLLs and `data/` — a Start Menu shortcut, and a desktop shortcut only if
-  the user ticks it. The setup icon and the uninstaller icon are the app's.
-- A stable `AppId` GUID, so the next version upgrades in place instead of
-  stacking a second entry in Apps & features.
-- English only: Inno Setup 6 ships no Simplified Chinese translation, and a
-  third-party `.isl` is not worth the supply-chain risk for a wizard.
-- Local build: `iscc /DMyAppVersion=0.1.0 packaging\windows\installer.iss`
-  after `flutter build windows --release`; output lands in `dist\`.
-
-Each CI run publishes `sibyl_control_windows.zip` (portable),
-`SibylControlSetup-<version>.exe` and `installer-manifest.txt` — the list ISCC
-emits of every packed file with its SHA-256 — to its prerelease, with SHA-256
-for the two binaries in the job log. Uninstalling removes the program
-directory; settings written by `shared_preferences` stay in the user profile.
-
-## Platform prerequisites
-- Android: Bluetooth runtime permissions prompted only on action. Android12+ SCAN/CONNECT; Android11 and older location permission for BLE. Native RFCOMM runs on background executors.
-- Linux: BlueZ/system D-Bus and an enabled adapter; local user must have BlueZ permission. RTK without explicit channel requires `sdptool` (often bluez-deprecated); explicit channels must be confirmed, not guessed. Launch under a graphical session.
-- Windows: Windows10+ Bluetooth LE adapter/driver; run `flutter build windows --release` on Windows with Visual Studio2022 C++ desktop tools. Winsock RFCOMM includes correct Bluetooth sockaddr alignment and UUID fallback; Windows compilation/runtime is not verified from Linux.
-
-## Build / validation
-Flutter3.47.7 / Dart3.13.5 used on the build host. Run sequentially:
-
-```
+```sh
 flutter pub get
-dart analyze lib tool
 dart tool/protocol_check.dart
-CMAKE_BUILD_PARALLEL_LEVEL=1 flutter build linux --release
-flutter build apk --debug --target-platform android-arm64
 ```
 
-Android gradle.properties caps workers1/heap768MiB, disables parallel/daemon and uses in-process Kotlin. No pytest, no tests through wrappers, no full heavyweight test suite. `protocol_check.dart` is a small standalone offline check of explicit synthetic vectors, fragmentation/bounds and signed arithmetic; it does not validate hardware.
+第二条命令仅检查源码推导的合成协议向量、分帧与边界，不扫描或连接耳机。脚本成功时打印 `PASS: … offline protocol checks (synthetic fixtures only).`；这只是[脚本定义的成功格式](tool/protocol_check.dart)，**不是本次执行结果**。当前审查环境未找到可直接调用的 Dart，依赖安装与首例均未执行。
 
-## Limits
-This is an initial implementation, not universal hardware compatibility. Reverse-engineered wire format is not device acceptance. ACK alone is not a reported final state; timeouts do not imply failure or success and toggles are never automatically retried. Product-specific configs were not present in the APK and were not fetched. No earphone was scanned/connected and no control command sent during development. RTK ANC/EQ and full SDK capability bootstrap remain incomplete. Android debug APK, if built, is not a production-signed release. Windows executable must be built/validated on Windows.
+要只看界面，可在准备好 Linux 桌面开发环境后使用预览入口：
 
-See VERIFICATION.md for actual per-platform outcomes. The source and generated runners are provided so the unbuilt target is not represented as a binary deliverable.
+```sh
+flutter run \
+  -t tool/ui_preview.dart \
+  -d linux
+```
+
+该入口使用 stub model，页面明确标为演示模式，数据不是来自蓝牙设备。本次未启动它；下方 SVG 是源码机制示意，不是应用截图。
+
+## 环境与平台状态
+
+[Dart 清单](pubspec.yaml)要求 SDK `>=3.8.0 <4.0.0`；Windows CI 固定 Flutter `3.35.4`，不代表所有新旧 SDK 都已验证。
+
+- **Android**：需蓝牙适配器及运行时权限；Android 12+ 使用 SCAN/CONNECT，较旧系统涉及位置权限；构建需 Flutter Android 工具链。仓库记录 ARM64 预览构建及 Debug 签名，不是生产签名发布；本次未重建、未安装。
+- **Linux**：需图形会话、BlueZ / 系统 D-Bus、蓝牙权限；RTK 未显式给信道时需 `sdptool`。仓库记录 x64 Release 构建及 Xvfb 启动，不等于真实蓝牙验证；本次未复跑。
+- **Windows**：需 Windows 10+、BLE 适配器 / 驱动；本地构建需 Visual Studio C++ 桌面工具，打包使用 Inno Setup。较新仓库记录已有 CI 构建与安装包检查，但安装 / 卸载及硬件运行仍未验证；本次未复核远端产物。
+
+历史结果见 [VERIFICATION.md](VERIFICATION.md)；其中较早“Windows 未构建”的描述已被后续 Windows 记录部分更新，不能混作同一轮验收结论。[Windows 工作流](.github/workflows/build-windows.yml)会重建 runner、恢复品牌资源、编译并打包，但工作流配置本身不是成功运行证明。本次没有触发 CI，也没有下载或发布产物。
+
+## 从连接到控制
+
+![耳机操作流程：识别并连接，载入匹配配置，再操作并以状态回报确认](readme/assets/workflow.svg)
+
+先由用户发起扫描或手动选择协议并连接；随后读取或导入产品配置，再尝试已开放的功能。成功连接后控制器会查询状态，不能把“没有自动连接”理解为“连接后也绝不查询”。配置不匹配、能力未知或协议尚未实现的功能应保持不可用；最终结果以设备回报为准。
+
+1. 在“设备”页选择正确协议。扫描得到的型号用于检查配置；手动地址连接无法独立证明型号，不能猜测或套用其他产品配置。
+2. 可在断开时“导入 JSON”，或连接后点击“读取产品配置”。后者会请求原厂产品列表与控制面板服务，并非纯离线动作；服务当前可用性、匿名访问和实际产品覆盖范围均未验证。本次没有访问该服务。
+3. 配置中的 ANC 模式、档位、EQ 频段 / 范围和按键能力必须与实际型号一致。这里不提供未经验证的通用预设。
+4. 在“声音”或“设置”页显式操作，再观察设备状态与日志。不要用 ACK、草稿或一次超时判断设备是否已执行。
+
+产品配置说明见 [CONFIG_V2.md](CONFIG_V2.md)，协议研究见 [lib/protocol/README.md](lib/protocol/README.md)。配置文档中的用户反馈只说明未指明型号的一次连接 / 电量读取报告，不构成独立硬件兼容认证。
+
+## 源码架构与数据边界
+
+![Sibyl Control 架构：共享 Flutter UI 通过控制器编排配置门控、状态快照和 BLE / RFCOMM 传输](readme/assets/architecture.svg)
+
+主路径是共享 UI → `EarbudController` → 按协议选择传输。控制器将接收数据解析为 `UiSnapshot` 驱动四页界面；普通 BLE / QCC 使用 `universal_ble`，RTK 使用 RFCOMM。图中只展开核心控制路径，本地配置与按需在线配置读取在文字中另述。
+
+| 入口 | 职责 |
+| --- | --- |
+| [lib/main.dart](lib/main.dart) | 加载本地配置并启动真实应用；启动过程不主动扫描 / 连接 |
+| [lib/controller.dart](lib/controller.dart) | 连接生命周期、状态快照、能力门控、操作排队与日志 |
+| [lib/protocol/protocol.dart](lib/protocol/protocol.dart) / [rtk_session.dart](lib/protocol/rtk_session.dart) | 协议编码、流解析与 RTK 会话能力 |
+| [lib/transport/](lib/transport/) | BLE 特征处理及 Android / Windows / Linux RFCOMM 实现 |
+| [lib/config/product_config.dart](lib/config/product_config.dart) | 按型号读取并转换原厂配置，不自动猜测回退产品 |
+| [tool/ui_preview.dart](tool/ui_preview.dart) | 不接硬件的 UI 演示入口 |
+
+产品配置通过 `shared_preferences` 保存在本地，不做云同步；“读取产品配置”仍是显式联网功能。日志只在内存中保留有界记录。应用没有提供 OTA、恢复出厂或清除配对入口；这不等于协议研究已经覆盖所有风险。
+
+## 归属与采用限制
+
+上游项目为 [preauthn1/sibyl-control-build](https://github.com/preauthn1/sibyl-control-build)。本项目是依据用户提供的 SIBYL MUSIC 1.26 APK 静态研究形成的非官方实现，不代表原厂授权、背书或完整兼容承诺。现有品牌资源与源码证据目录保持原样，相关第三方名称、标识及权利仍归各自权利人所有。
+
+当前仓库没有可链接的根目录 LICENSE / COPYING 文件，因此无法确认开源许可及再分发条件；不要自行补写 MIT 或其他许可证。个人试用也不自动消除原厂软件、品牌或协议研究的权利限制。正式采用前需自行确认许可、具体设备兼容性与发布包来源。

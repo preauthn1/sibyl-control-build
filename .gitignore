@@ -53,3 +53,4 @@ tool/__pycache__/
 *.pyc
 /dist/
 version.txt
+.readmex/
